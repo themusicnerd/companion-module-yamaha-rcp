@@ -31,3 +31,13 @@ Note that this module only works to connected hardware. It does not work with th
 > The **Custom Fader** actions and feedbacks follow whatever is assigned to a custom fader on the console, so buttons stay in sync when the bank changes. Choose the section, bank and fader position; the module works out which channel (input, stereo input, mix, matrix, DCA or stereo master) is there.
 
 > The **Custom Fader Bank** presets come in pairs for each fader, both coloured like the channel and greyed out when it is off: **Custom Fader On** shows the channel name and ON/OFF and toggles it when pressed, and **Custom Fader Level** shows the name and level and adjusts the level with an encoder.
+
+**FADES**
+
+> Fader and send level actions (and **Custom Fader: Level**) have a **Fade time** option. Leave it at 0 to jump straight to the level, or enter a number of seconds (variables work too) to move there smoothly. A new value for the same level, faded or not, takes over from a fade that's already running.
+
+> Fades are sent through the normal command queue on one shared timer. **Fade step interval** sets how often levels are updated (40 ms is the default, and was tested on CL5). **Fade updates per step** caps how many levels are sent each step; when more fades than that are running they take turns, so the traffic stays the same and every fade still lands on time, give or take a step or two when many finish together.
+
+> With **Stop fades on scene recall?** on (the default), recalling a scene from Companion or the console stops all running fades, so they don't fight with the recall. With **Stop a fade when its fader is moved elsewhere?** on (the default), a fade stops if the console reports someone else changed that level.
+
+> The **Fader Fades** presets fade a channel up to 0 dB on the first press and out on the second. Set the channel and fade time on the button's local variables.

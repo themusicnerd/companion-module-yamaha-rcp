@@ -4,6 +4,7 @@ import type { CompanionPresetGroup, CompanionPresetSection, SomeButtonGraphicsEl
 import rcpNames from '../rcpNames.json' with { type: 'json' }
 import { CUSTOM_FADER_ACTION, CUSTOM_FADER_FEEDBACK } from './channels.js'
 import { CUSTOM_FADER_OFF_STYLE, getCustomFaderSections } from './customFader.js'
+import { isFadeable } from './fades.js'
 import type {
 	RcpCommand,
 	YamahaInstance,
@@ -193,6 +194,7 @@ export function createPresets(instance: YamahaInstance): void {
 	}
 
 	addCustomFaderPresets(instance, presetStructure)
+	addFadePresets(instance, presetStructure)
 
 	instance.setPresetDefinitions(presetStructure, instance.rcpPresets)
 }
@@ -292,4 +294,112 @@ function addCustomFaderPresets(
 	}
 
 	presetStructure.push({ id: 'custom-faders', name: 'Custom Fader Bank', definitions: groups })
+}
+
+const FADE_PRESET_NAMES: Record<string, string> = {
+	InCh: 'Input Channel',
+	StInCh: 'Stereo Input Channel',
+	FxRtnCh: 'FX Return',
+	Mix: 'Mix',
+	Mtrx: 'Matrix',
+	DCA: 'DCA',
+	St: 'Stereo',
+	Mono: 'Mono',
+}
+
+// One template per fader type: press to fade up to 0 dB, press again to fade out. The channel and the fade time are
+// local variables, so one preset covers every channel.
+function addFadePresets(
+	instance: YamahaInstance,
+	presetStructure: CompanionPresetSection<YamahaInstanceTypes>[],
+): void {
+	const readable = (address: string) => globalThis.rcpCommands.find((c) => c.Address == address && c.RW.includes('r'))
+	const faderCmds = globalThis.rcpCommands.filter(
+		(c) => c.Address.endsWith('/Fader/Level') && c.RW.includes('w') && c.RW.includes('r') && isFadeable(c),
+	)
+	if (faderCmds.length == 0) return
+
+	const groups: CompanionPresetGroup<YamahaInstanceTypes>[] = []
+	for (const c of faderCmds) {
+		const faderName = c.Address.split('/').at(-3) || ''
+		const displayName = FADE_PRESET_NAMES[faderName] || faderName
+		const actionId = c.Address.replace(/:/g, '_')
+		const channel = c.X > 1 ? { isExpression: true as const, value: '$(local:Channel)' } : 1
+		const where = { X: channel, Y: 1 }
+		const fadeTo = (Val: string) => [
+			{
+				actionId,
+				options: { ...where, Val, Rel: false, Fade: { isExpression: true as const, value: '$(local:FadeTime)' } },
+			},
+		]
+		const onCmd = readable(c.Address.replace('/Fader/Level', '/Fader/On'))
+		const nameCmd = readable(c.Address.replace('/Fader/Level', '/Label/Name'))
+
+		const preset: YamahaSimplePresetDefinition = {
+			type: 'simple',
+			name: `Fade ${displayName}`,
+			keywords: ['fade', 'fader', 'level', faderName],
+			style: {
+				text: `${nameCmd ? '$(local:Name)' : displayName}\\n$(local:Level) dB`,
+				size: 'auto',
+				color: combineRgb(255, 255, 255),
+				bgcolor: combineRgb(0, 0, 0),
+			},
+			steps: [
+				{ down: fadeTo('0'), up: [] },
+				{ down: fadeTo('-Inf'), up: [] },
+			],
+			feedbacks: onCmd
+				? [
+						{
+							feedbackId: onCmd.Address.replace(/:/g, '_'),
+							options: { ...where, Val: 0 },
+							style: CUSTOM_FADER_OFF_STYLE,
+						},
+					]
+				: [],
+			localVariables: [
+				...(c.X > 1
+					? [
+							{
+								variableType: 'simple' as const,
+								variableName: 'Channel',
+								startupValue: 1,
+								headline: `${displayName} number (1-${c.X})`,
+							},
+						]
+					: []),
+				{ variableType: 'simple', variableName: 'FadeTime', startupValue: 2, headline: 'Fade time in seconds' },
+				{ variableType: 'feedback', variableName: 'Level', feedbackId: `${actionId}_Value`, options: where },
+				...(nameCmd
+					? [
+							{
+								variableType: 'feedback' as const,
+								variableName: 'Name',
+								feedbackId: `${nameCmd.Address.replace(/:/g, '_')}_Value`,
+								options: where,
+							},
+						]
+					: []),
+			],
+		}
+		const presetId = `fade-${c.Address.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+		instance.rcpPresets[presetId] = preset
+		groups.push(
+			c.X > 1
+				? {
+						id: `${presetId}-group`,
+						type: 'template',
+						name: preset.name,
+						description:
+							'Press to fade up to 0 dB, press again to fade out. Set the channel and fade time on the button.',
+						presetId,
+						templateVariableName: 'Channel',
+						templateValues: [{ name: `${displayName} 1`, value: 1 }],
+					}
+				: { id: `${presetId}-group`, type: 'simple', name: preset.name, presets: [presetId] },
+		)
+	}
+
+	presetStructure.push({ id: 'fader-fades', name: 'Fader Fades', definitions: groups })
 }

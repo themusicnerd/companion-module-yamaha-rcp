@@ -1,6 +1,7 @@
 import rcpNames from '../rcpNames.json' with { type: 'json' }
 import { combineRgb } from '@companion-module/base'
 import varFuncs from './variables.js'
+import { fadeOption, setValue } from './fades.js'
 import {
 	CUSTOM_FADER_ACTION,
 	CUSTOM_FADER_FEEDBACK,
@@ -189,14 +190,19 @@ export function customFaderActions(instance: YamahaInstance): Record<string, Yam
 		}
 		const rcpCmd = channelCmd(instance, channel, param)
 		if (rcpCmd === undefined) return
-		instance.addToCmdQueue({
-			Address: rcpCmd.Address,
-			X: channel.index,
-			Y: 0,
-			Val: String(options.Val ?? ''),
-			Rel: !!options.Rel,
-			prefix: 'set',
-		})
+		setValue(
+			instance,
+			{
+				Address: rcpCmd.Address,
+				X: channel.index,
+				Y: 0,
+				Val: String(options.Val ?? ''),
+				Rel: !!options.Rel,
+				prefix: 'set',
+			},
+			rcpCmd,
+			options.Fade,
+		)
 	}
 
 	return {
@@ -226,6 +232,7 @@ export function customFaderActions(instance: YamahaInstance): Record<string, Yam
 				...slotOptions(sections),
 				{ type: 'textinput', id: 'Val', label: 'Level (dB or -Inf)', default: '0', useVariables: true },
 				{ type: 'checkbox', id: 'Rel', label: 'Relative', default: false },
+				fadeOption(),
 			],
 			optionsToMonitorForSubscribe: ['section', 'bank', 'fader'],
 			subscribe: slotSubscribe(instance, ['Fader/Level']),

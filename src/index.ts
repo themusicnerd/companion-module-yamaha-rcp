@@ -12,6 +12,7 @@ import varFuncs from './variables.js'
 import upgradeScripts from './upgrade.js'
 import { customFaderFeedbacksFor } from './channels.js'
 import { logCustomFaderAssignment, logCustomFaderConsoleError } from './customFader.js'
+import { FADE_DEFAULTS, FadeEngine } from './fades.js'
 import type {
 	RcpCommand,
 	RcpMessage,
@@ -38,6 +39,7 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 	variables: Record<string, { name: string }> = {}
 	isRecordingActions = false
 	socket?: TCPHelper
+	fades = new FadeEngine(this)
 
 	constructor(internal: unknown) {
 		super(internal)
@@ -60,6 +62,7 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 
 	// Change in Configuration
 	async configUpdated(cfg: YamahaConfig) {
+		this.fades.cancelAll('configuration changed')
 		globalThis.config = cfg
 		if (globalThis.config.model) {
 			this.newConsole()
@@ -68,6 +71,7 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 
 	// Module deletion
 	async destroy() {
+		this.fades.destroy()
 		clearTimeout(this.queueTimer)
 		clearInterval(this.meterTimer)
 		clearInterval(this.kaTimer)
@@ -122,6 +126,46 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 				width: 6,
 				isVisibleExpression:
 					"!!$(options:bonjour_host) || ($(options:model) != 'RIO' && $(options:model) != 'TIO' && $(options:model) != 'RSIO')",
+			},
+			{
+				type: 'number',
+				id: 'fadeStepInterval',
+				label: 'Fade step interval (20 - 500 ms)',
+				tooltip:
+					'How often a fading level is updated. Lower is smoother but sends more to the console. 40 ms has been tested on CL5; faster than that can stall the connection for a few seconds.',
+				width: 6,
+				default: FADE_DEFAULTS.stepInterval,
+				min: 20,
+				max: 500,
+			},
+			{
+				type: 'number',
+				id: 'maxConcurrentFades',
+				label: 'Fade updates per step (1 - 32)',
+				tooltip:
+					'The most fading levels sent each step. When more fades than this are running they take turns, so traffic stays the same and every fade still lands on time.',
+				width: 6,
+				default: FADE_DEFAULTS.maxConcurrent,
+				min: 1,
+				max: 32,
+			},
+			{
+				type: 'checkbox',
+				id: 'cancelFadesOnSceneRecall',
+				label: 'Stop fades on scene recall?',
+				tooltip:
+					"Stops all running fades when a scene is recalled, from Companion or from the console, so the fades and the recall don't fight over the faders.",
+				width: 6,
+				default: true,
+			},
+			{
+				type: 'checkbox',
+				id: 'cancelFadeOnConsoleChange',
+				label: 'Stop a fade when its fader is moved elsewhere?',
+				tooltip:
+					'Stops a fade if the console reports that level was changed by someone else (on the surface, or from another app), so the operator always wins.',
+				width: 6,
+				default: true,
 			},
 			{
 				type: 'checkbox',
@@ -236,6 +280,9 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 									if (!(curCmd.Status == 'OK' && curCmd.Action == 'set')) {
 										this.addToDataStore(curCmd)
 									}
+									if (curCmd.Status == 'NOTIFY' && curCmd.Action == 'set') {
+										this.fades.consoleChanged(foundCmd.Address, curCmd.X, curCmd.Y, curCmd.Val)
+									}
 
 									if (this.isRecordingActions) {
 										void this.addToActionRecording({ rcpCmd: foundCmd, options: curCmd })
@@ -246,6 +293,9 @@ export default class instance extends InstanceBase<YamahaInstanceTypes> {
 							case 'sscurrent_ex':
 							case 'sscurrentt_ex':
 								if (curCmd.Status == 'NOTIFY') {
+									if (globalThis.config.cancelFadesOnSceneRecall !== false) {
+										this.fades.cancelAll('scene recalled on the console')
+									}
 									this.pollConsole()
 								}
 								break

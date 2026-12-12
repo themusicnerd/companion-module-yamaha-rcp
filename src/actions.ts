@@ -6,6 +6,7 @@ import paramFuncs from './paramFuncs.js'
 import feedbackFuncs from './feedbacks.js'
 import varFuncs from './variables.js'
 import { customFaderActions, customFaderFeedbacks } from './customFader.js'
+import { fadeOption, isFadeable, setValue } from './fades.js'
 import type {
 	RcpCommand,
 	YamahaActionDefinitionDraft,
@@ -170,6 +171,10 @@ const actionFuncs = {
 								default: false,
 							})
 						}
+
+						if (isFadeable(rcpCmd) && rcpCmd.RW.includes('w')) {
+							paramsToAdd.push(fadeOption())
+						}
 					}
 				}
 				break
@@ -261,7 +266,7 @@ const actionFuncs = {
 							const actionCmd = options
 							actionCmd.Address = foundCmd.Address
 							actionCmd.prefix = 'set'
-							instance.addToCmdQueue(actionCmd)
+							setValue(instance, actionCmd, foundCmd, action.options.Fade)
 						}
 					}
 				}

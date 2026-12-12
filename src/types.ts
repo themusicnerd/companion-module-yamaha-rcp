@@ -26,6 +26,10 @@ export type YamahaConfig = JsonObject & {
 	metering?: boolean
 	meterSpeed?: number
 	keepAlive?: boolean
+	cancelFadesOnSceneRecall?: boolean
+	cancelFadeOnConsoleChange?: boolean
+	maxConcurrentFades?: number
+	fadeStepInterval?: number
 }
 
 export type YamahaVariableValues = CompanionVariableValues
@@ -34,6 +38,7 @@ export type YamahaActionOptions = CompanionOptionValues & {
 	Y?: string | number
 	Val?: string | number
 	Rel?: boolean
+	Fade?: string | number
 	createVariable?: boolean
 	position?: string
 	padding?: number
@@ -129,6 +134,7 @@ export interface YamahaInstance extends InstanceBase<YamahaInstanceTypes> {
 	kaTimer: ReturnType<typeof setInterval> | undefined
 	queueTimer: ReturnType<typeof setTimeout> | undefined
 	variables: YamahaVariableValues
+	fades: import('./fades.js').FadeEngine
 	socket?: import('@companion-module/base').TCPHelper
 	newConsole(): void
 	initTCP(): void

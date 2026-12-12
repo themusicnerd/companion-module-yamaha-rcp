@@ -13,6 +13,7 @@ const feedbackFuncs = {
 			newFeedback.options.pop()
 		} else {
 			newFeedback.type = 'boolean' // New feedback style
+			newFeedback.options = newFeedback.options.filter((opt) => opt.id != 'Fade') // Fade time is for actions only
 
 			if (newFeedback.options.length > 0) {
 				const lastOptions = newFeedback.options[newFeedback.options.length - 1]
